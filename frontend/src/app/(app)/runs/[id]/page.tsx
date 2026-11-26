@@ -27,10 +27,14 @@ export default function RunPage({ params }: { params: Promise<{ id: string }> })
   const [metrics, setMetrics] = useState<RunMetrics | null>(null);
   const lastStatus = derived.status ?? run?.status;
 
+  const runStatus = run?.status;
+  const eventBucket = Math.floor(events.length / 15);
   useEffect(() => {
-    if (!run) return;
-    void api.metrics(id).then(setMetrics).catch(() => undefined);
-  }, [id, run]);
+    if (!runStatus) return;
+    // Refresh at most every ~2s while events stream in, and once on every status change.
+    const t = setTimeout(() => void api.metrics(id).then(setMetrics).catch(() => undefined), 250);
+    return () => clearTimeout(t);
+  }, [id, runStatus, eventBucket]);
 
   if (!run) return error ? <ErrorState message={error} onRetry={refresh} /> : <LoadingState rows={4} label="Loading run" />;
 

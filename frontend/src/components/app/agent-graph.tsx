@@ -2,10 +2,10 @@
 
 import "@xyflow/react/dist/style.css";
 
-import { Background, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
+import { Background, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps, useNodesState } from "@xyflow/react";
 import { BookOpenText, ClipboardList, PenLine, ShieldCheck, UserCheck } from "lucide-react";
 import { useTheme } from "next-themes";
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo } from "react";
 
 import type { AgentNode, NodeState } from "@/lib/run-state";
 import { cn } from "@/lib/utils";
@@ -82,17 +82,27 @@ export function AgentGraph({
   activeNode: AgentNode | null;
 }) {
   const { resolvedTheme } = useTheme();
-  const nodes: AgentFlowNode[] = useMemo(
-    () =>
-      (Object.keys(META) as AgentNode[]).map((agent) => ({
-        id: agent,
-        type: "agent",
-        position: { x: META[agent].x, y: META[agent].y },
-        draggable: false,
-        data: { agent, label: META[agent].label, description: META[agent].description, state: nodeStates[agent], visits: visits[agent] },
-      })),
-    [nodeStates, visits],
+  // Keep React Flow's own node state (it stores measured dimensions there) and only patch
+  // `data` on updates; replacing node objects would hide them until they are re-measured.
+  const [nodes, setNodes, onNodesChange] = useNodesState<AgentFlowNode>(
+    (Object.keys(META) as AgentNode[]).map((agent) => ({
+      id: agent,
+      type: "agent",
+      position: { x: META[agent].x, y: META[agent].y },
+      draggable: false,
+      data: { agent, label: META[agent].label, description: META[agent].description, state: nodeStates[agent], visits: visits[agent] },
+    })),
   );
+
+  useEffect(() => {
+    setNodes((current) =>
+      current.map((node) => {
+        const agent = node.id as AgentNode;
+        if (node.data.state === nodeStates[agent] && node.data.visits === visits[agent]) return node;
+        return { ...node, data: { ...node.data, state: nodeStates[agent], visits: visits[agent] } };
+      }),
+    );
+  }, [nodeStates, visits, setNodes]);
 
   const edges: Edge[] = useMemo(() => {
     const mk = (source: AgentNode, target: AgentNode, label?: string, extra: Partial<Edge> = {}): Edge => ({
@@ -113,7 +123,7 @@ export function AgentGraph({
       mk("critic", "researcher", "gaps → research more", { type: "smoothstep", style: { strokeDasharray: "4 3" } }),
       mk("critic", "writer", "sufficient"),
       mk("researcher", "writer", "stop / budget", { style: { strokeDasharray: "2 4", opacity: 0.6 } }),
-      mk("researcher", "planner", "redirect", {
+      mk("researcher", "planner", undefined, {
         type: "smoothstep",
         sourceHandle: "top",
         targetHandle: "bottom",
@@ -128,6 +138,7 @@ export function AgentGraph({
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        onNodesChange={onNodesChange}
         fitView
         fitViewOptions={{ padding: 0.15 }}
         nodesDraggable={false}

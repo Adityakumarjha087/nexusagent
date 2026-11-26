@@ -27,7 +27,8 @@ test("researcher approves an edited plan, watches the live run and reads the cit
   await first.fill("What are the main benefits of solid-state batteries for electric vehicles?");
   await review.getByRole("button", { name: "Approve edited plan" }).click();
 
-  // Live execution: events stream in and agent nodes light up.
+  // Live execution: events stream in and agent nodes light up (and stay rendered after approval).
+  await expect(page.getByTestId("agent-node-researcher")).toBeVisible();
   await expect(page.getByTestId("event-timeline").locator('[data-event-type="tool_call"]').first()).toBeVisible();
   await expect(page.getByTestId("status-badge").first()).toHaveAttribute("data-status", "completed", { timeout: 90_000 });
   await expect(page.getByTestId("agent-node-writer")).toHaveAttribute("data-state", "done");
