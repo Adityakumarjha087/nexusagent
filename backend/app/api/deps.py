@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import AsyncIterator, Callable, Coroutine
 from typing import Annotated, Any
 
@@ -83,10 +84,17 @@ def can_write(user: User, run: ResearchRun) -> bool:
     return user.role == Role.ADMIN or (user.role == Role.RESEARCHER and run.owner_id == user.id)
 
 
+ID_PATTERN = re.compile(r"^[a-f0-9]{32}$")
+
+
+def valid_id(value: str) -> bool:
+    return bool(ID_PATTERN.fullmatch(value))
+
+
 async def load_run(
     session: AsyncSession, run_id: str, user: User, *, write: bool = False
 ) -> ResearchRun:
-    run = await session.get(ResearchRun, run_id)
+    run = await session.get(ResearchRun, run_id) if valid_id(run_id) else None
     if run is None or not can_read(user, run):
         raise NotFoundError("Run not found")
     if write and not can_write(user, run):

@@ -5,13 +5,14 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 LLMProviderName = Literal["fake", "anthropic", "openai", "gemini", "ollama"]
 SearchProviderName = Literal["fake", "tavily", "serpapi"]
 FetchProviderName = Literal["fake", "http"]
 ExecutorName = Literal["inline", "arq"]
+DEV_JWT_SECRET = "change-me-in-production-please-32b"  # noqa: S105 - dev default only
 
 
 class Settings(BaseSettings):
@@ -22,14 +23,16 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = True
     api_prefix: str = "/api/v1"
-    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:20400"])
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:20400"]
+    )
 
     # Persistence
     database_url: str = "sqlite+aiosqlite:///./nexusagent.db"
     redis_url: str | None = None
 
     # Auth
-    jwt_secret: str = "change-me-in-production-please-32b"  # noqa: S105 - dev default only
+    jwt_secret: str = DEV_JWT_SECRET
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = 15
     refresh_token_ttl_days: int = 7
@@ -77,6 +80,9 @@ class Settings(BaseSettings):
     )
     max_page_chars: int = 20000
 
+    # Reliability
+    stale_run_minutes: int = Field(default=15, ge=1)
+
     # Budgets
     default_token_budget: int = 60000
     max_token_budget: int = 2_000_000
@@ -96,6 +102,34 @@ class Settings(BaseSettings):
                 return value
             return [item.strip() for item in stripped.split(",") if item.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _validate_production(self) -> Settings:
+        if self.environment == "production":
+            if self.jwt_secret == DEV_JWT_SECRET or len(self.jwt_secret) < 32:
+                raise ValueError(
+                    "JWT_SECRET must be set to a random value of at least 32 characters"
+                )
+            if "*" in self.cors_origins:
+                raise ValueError("CORS_ORIGINS must list explicit origins in production")
+        if self.default_token_budget > self.max_token_budget:
+            raise ValueError("DEFAULT_TOKEN_BUDGET cannot exceed MAX_TOKEN_BUDGET")
+        return self
+
+    def safe_summary(self) -> dict[str, object]:
+        """Non-secret configuration snapshot for startup logs."""
+        return {
+            "environment": self.environment,
+            "llm_provider": self.llm_provider,
+            "llm_model": self.llm_model or "default",
+            "search_provider": self.search_provider,
+            "fetch_provider": self.fetch_provider,
+            "executor": self.executor,
+            "database": self.database_url.split("://", 1)[0],
+            "redis": bool(self.redis_url),
+            "tracing": "langfuse" if self.langfuse_enabled else "disabled",
+            "cors_origins": self.cors_origins,
+        }
 
     @property
     def is_sqlite(self) -> bool:

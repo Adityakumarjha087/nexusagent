@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import APIRouter, Header, Query, Request, Response, status
 from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
 from app.agents.graph import GRAPH_TOPOLOGY
@@ -53,6 +54,7 @@ async def _create(
     parent: ResearchRun | None = None,
     parent_kind: str | None = None,
     guidance: list[str] | None = None,
+    idempotency_key: str | None = None,
 ) -> ResearchRun:
     run = ResearchRun(
         owner_id=owner_id,
@@ -65,6 +67,7 @@ async def _create(
         parent_id=parent.id if parent else None,
         parent_kind=parent_kind,
         guidance=guidance or [],
+        idempotency_key=idempotency_key,
     )
     session.add(run)
     await session.commit()
@@ -81,17 +84,57 @@ async def graph_topology() -> dict[str, Any]:
 @router.post("", response_model=RunDetail, status_code=status.HTTP_201_CREATED)
 @limiter.limit(RUN_LIMIT)
 async def create_run(
-    request: Request, body: RunCreate, user: WriterUser, session: SessionDep, executor: ExecutorDep
+    request: Request,
+    response: Response,
+    body: RunCreate,
+    user: WriterUser,
+    session: SessionDep,
+    executor: ExecutorDep,
+    idempotency_key: str | None = Header(
+        default=None,
+        alias="Idempotency-Key",
+        min_length=8,
+        max_length=100,
+        pattern=r"^[A-Za-z0-9_\-:.]+$",
+    ),
 ) -> ResearchRun:
-    return await _create(
-        session,
-        executor,
-        owner_id=user.id,
-        question=body.question,
-        depth=body.depth.value,
-        token_budget=_budget(body.token_budget),
-        auto_approve=body.auto_approve,
-    )
+    """Start a research run. Send an `Idempotency-Key` header to make retries safe."""
+    if idempotency_key:
+        existing = (
+            await session.exec(
+                select(ResearchRun).where(
+                    ResearchRun.owner_id == user.id, ResearchRun.idempotency_key == idempotency_key
+                )
+            )
+        ).first()
+        if existing is not None:
+            response.status_code = status.HTTP_200_OK
+            return existing
+    try:
+        return await _create(
+            session,
+            executor,
+            owner_id=user.id,
+            question=body.question,
+            depth=body.depth.value,
+            token_budget=_budget(body.token_budget),
+            auto_approve=body.auto_approve,
+            idempotency_key=idempotency_key,
+        )
+    except IntegrityError:
+        # Concurrent duplicate with the same key: return the winner.
+        await session.rollback()
+        winner = (
+            await session.exec(
+                select(ResearchRun).where(
+                    ResearchRun.owner_id == user.id, ResearchRun.idempotency_key == idempotency_key
+                )
+            )
+        ).first()
+        if winner is None:
+            raise
+        response.status_code = status.HTTP_200_OK
+        return winner
 
 
 @router.get("", response_model=RunPage)

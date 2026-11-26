@@ -74,7 +74,10 @@ class RefreshToken(SQLModel, table=True):
 
 class ResearchRun(SQLModel, table=True):
     __tablename__ = "research_runs"
-    __table_args__ = (Index("ix_runs_owner_created", "owner_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_runs_owner_created", "owner_id", "created_at"),
+        Index("ux_runs_owner_idempotency", "owner_id", "idempotency_key", unique=True),
+    )
 
     id: str = Field(default_factory=new_id, primary_key=True, max_length=32)
     owner_id: str = Field(foreign_key="users.id", index=True, max_length=32)
@@ -86,6 +89,7 @@ class ResearchRun(SQLModel, table=True):
     token_budget: int = 60000
     parent_id: str | None = Field(default=None, index=True, max_length=32)
     parent_kind: str | None = Field(default=None, max_length=16)  # rerun | fork
+    idempotency_key: str | None = Field(default=None, max_length=100)
 
     plan: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     sources: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))

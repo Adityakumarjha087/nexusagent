@@ -23,6 +23,14 @@ from app.services.executor import build_executor
 
 log = get_logger(__name__)
 
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -33,16 +41,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     container: Container | None = getattr(app.state, "container_override", None)
     if container is None:
         container = await build_container(settings)
+        await container.llm_factory().aclose()  # fail fast on invalid provider config
     if container.executor is None:
         container.executor = await build_executor(container)
     set_container(container)
-    log.info(
-        "startup",
-        llm=settings.llm_provider,
-        search=settings.search_provider,
-        executor=settings.executor,
-        env=settings.environment,
-    )
+    log.info("startup", **settings.safe_summary())
     try:
         yield
     finally:
@@ -89,6 +92,12 @@ def create_app() -> FastAPI:
             structlog.contextvars.unbind_contextvars("request_id")
         elapsed = round((time.perf_counter() - started) * 1000, 1)
         response.headers["X-Request-ID"] = request_id
+        for header, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(header, value)
+        if not request.url.path.startswith(("/docs", "/redoc")):
+            response.headers.setdefault(
+                "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"
+            )
         if request.url.path not in ("/health", "/health/ready"):
             log.info(
                 "http_request",

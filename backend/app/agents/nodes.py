@@ -10,6 +10,7 @@ from langgraph.types import interrupt
 
 from app.agents import prompts
 from app.agents.context import BudgetExceeded, RunContext, SourceRegistry
+from app.agents.guardrails import looks_like_injection, strip_markup
 from app.agents.report import (
     compose_report,
     extract_title,
@@ -214,7 +215,15 @@ async def researcher(ctx: RunContext, state: ResearchState) -> dict[str, Any]:
                 source_id = int(item["source_id"])
             except (TypeError, ValueError):
                 continue
-            claim = truncate(str(item["claim"]).strip(), 600)
+            claim = truncate(strip_markup(str(item["claim"])), 600)
+            if looks_like_injection(claim):
+                await ctx.emit(
+                    "guardrail",
+                    "researcher",
+                    f"Dropped a suspected prompt-injection passage from source [{source_id}]",
+                    source_id=source_id,
+                )
+                continue
             if source_id not in valid_ids or (sub_q["id"], claim, source_id) in seen:
                 continue
             evidence = await ctx.memory.source_text(ctx.run_id, source_id)

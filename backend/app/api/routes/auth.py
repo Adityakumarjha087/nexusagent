@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request, status
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.api.deps import AdminUser, CurrentUser, SessionDep
+from app.api.deps import AdminUser, CurrentUser, SessionDep, valid_id
 from app.core.config import get_settings
 from app.core.errors import AuthError, ConflictError, NotFoundError
 from app.core.ratelimit import limiter
@@ -129,7 +129,7 @@ async def list_users(_: AdminUser, session: SessionDep) -> list[User]:
 
 @users_router.patch("/{user_id}/role", response_model=UserOut)
 async def update_role(user_id: str, body: RoleUpdate, _: AdminUser, session: SessionDep) -> User:
-    user = await session.get(User, user_id)
+    user = await session.get(User, user_id) if valid_id(user_id) else None
     if user is None:
         raise NotFoundError("User not found")
     user.role = body.role
