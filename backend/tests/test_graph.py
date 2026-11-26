@@ -78,8 +78,6 @@ async def test_full_run_produces_cited_report(container: Container):
         "critique",
         "report",
         "memory",
-        "tool_blocked",
-        "tool_retry",
     } <= types
     started = [e.agent for e in await events(run_id, "node_start")]
     assert started[:2] == ["planner", "human_review"] and started[-1] == "writer"
@@ -269,3 +267,35 @@ def test_routing_functions():
 def test_validate_citations():
     text, removed = validate_citations("A [1]. B [7][2].", {1, 2})
     assert text == "A [1]. B [2]." and removed == [7]
+
+
+class StaticSearch(SearchProvider):
+    """Mocked search returning a deny-listed ad page, a flaky host and a normal page."""
+
+    name = "static"
+
+    async def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
+        urls = [
+            "https://tracker.adnetwork.example/sponsored-battery-deals",
+            "https://flaky-news.example/agent-benchmarks-roundup",
+            "https://energy-review.example/solid-state-batteries-explained",
+        ]
+        return [SearchResult(u, "t", "s", 1.0) for u in urls]
+
+
+async def test_url_policy_and_retries_are_visible_in_events(container: Container):
+    container.search = StaticSearch()
+    run_id = await make_run(auto_approve=True, depth=Depth.QUICK)
+    await RunService(container).start(run_id)
+    run = await get_run(run_id)
+    assert run.status == RunStatus.COMPLETED
+    blocked = await events(run_id, "tool_blocked")
+    assert blocked and all("adnetwork" in e.data["url"] for e in blocked)
+    retries = await events(run_id, "tool_retry")
+    assert retries and retries[0].data["attempt"] == 1
+    fetched = [
+        e.data["arguments"]["url"]
+        for e in await events(run_id, "tool_call")
+        if e.data["tool"] == "fetch_page"
+    ]
+    assert not any("adnetwork" in u for u in fetched)

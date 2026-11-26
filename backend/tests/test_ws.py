@@ -93,3 +93,43 @@ def test_websocket_rejects_bad_token_and_foreign_runs(sync_client: TestClient):
         with sync_client.websocket_connect(f"{prefix}/ws/runs/missing?token={token}") as ws:
             ws.receive_json()
     assert exc.value.code == 4404
+
+
+def test_websocket_disconnect_and_resume_mid_run_loses_no_events(sync_client: TestClient):
+    prefix = get_settings().api_prefix
+    token = _token(sync_client, "reconnect@example.com")
+    h = {"Authorization": f"Bearer {token}"}
+    run = sync_client.post(
+        "/api/v1/runs",
+        json={"question": QUESTION, "depth": "standard", "auto_approve": True},
+        headers=h,
+    ).json()
+    seen: list[int] = []
+    # First connection: read a handful of events, then drop the socket mid-run.
+    with sync_client.websocket_connect(f"{prefix}/ws/runs/{run['id']}?token={token}") as ws:
+        assert ws.receive_json()["type"] == "snapshot"
+        while len(seen) < 8:
+            msg = ws.receive_json()
+            if msg["type"] == "event":
+                seen.append(msg["event"]["seq"])
+    # Client-side: an unrecognised message on a fresh socket must not kill the stream.
+    done = False
+    while not done:
+        with sync_client.websocket_connect(
+            f"{prefix}/ws/runs/{run['id']}?token={token}&after={seen[-1]}"
+        ) as ws:
+            assert ws.receive_json()["type"] == "snapshot"
+            for _ in range(15):
+                msg = ws.receive_json()
+                if msg["type"] != "event":
+                    continue
+                seen.append(msg["event"]["seq"])
+                if (
+                    msg["event"]["type"] == "run_status"
+                    and msg["event"]["data"]["status"] == "completed"
+                ):
+                    done = True
+                    break
+    assert seen == list(range(1, len(seen) + 1)), "events must be contiguous across reconnects"
+    final = sync_client.get(f"/api/v1/runs/{run['id']}", headers=h).json()
+    assert final["status"] == "completed"
