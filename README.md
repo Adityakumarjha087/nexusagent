@@ -75,11 +75,25 @@ stateDiagram-v2
 
 ## Screenshots
 
-> _Placeholder — add screenshots of the live run view (agent graph + activity feed), plan review, report page and history._
+All screenshots are generated from the running stack with fixture data by [`scripts/screenshots.mjs`](scripts/screenshots.mjs).
 
-| Live run | Plan review | Report |
-|---|---|---|
-| `docs/screenshots/live.png` | `docs/screenshots/plan.png` | `docs/screenshots/report.png` |
+**Live run** — the Researcher node is active while thoughts, tool calls and results stream in over the WebSocket.
+![Live run with the agent graph and activity stream](docs/screenshots/live-run.png)
+
+**Human-in-the-loop plan review** — the run pauses after planning so sub-questions can be edited, reordered, added or removed.
+![Plan review](docs/screenshots/plan-review.png)
+
+**Cited report** — table of contents, inline numbered citations and Markdown/PDF export.
+![Research report](docs/screenshots/report.png)
+
+**Cost and latency per agent** — token budget usage plus LLM/tool calls, tokens, cost and time for each agent; the critic loop shows as ×2 visits.
+![Cost and latency breakdown](docs/screenshots/cost-latency.png)
+
+**Session history** — search, filter, re-run, fork or delete past research sessions.
+![Session history](docs/screenshots/history.png)
+
+**Dark mode** — the same report in the dark theme.
+![Report in dark mode](docs/screenshots/report-dark.png)
 
 ## Local setup
 
