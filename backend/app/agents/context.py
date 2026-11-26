@@ -64,7 +64,10 @@ class SourceRegistry:
         if existing:
             return existing
         source: Source = {
-            "id": len(self.sources) + 1, "url": url, "title": title, "snippet": snippet,
+            "id": len(self.sources) + 1,
+            "url": url,
+            "title": title,
+            "snippet": snippet,
             "published": published,
         }
         self.sources.append(source)
@@ -95,12 +98,18 @@ class RunContext:
             return
         self.status = status
         await self.recorder.persist(status=status)
-        await self.emit("run_status", None, message or f"Run is {status.replace('_', ' ')}",
-                        status=status, **data)
+        await self.emit(
+            "run_status",
+            None,
+            message or f"Run is {status.replace('_', ' ')}",
+            status=status,
+            **data,
+        )
 
     # ------------------------------------------------------------------ events
-    async def emit(self, type_: str, agent: str | None = None, message: str = "",
-                   **data: Any) -> None:
+    async def emit(
+        self, type_: str, agent: str | None = None, message: str = "", **data: Any
+    ) -> None:
         await self.recorder.emit(type_, agent=agent, message=message, data=data)
 
     # ----------------------------------------------------------------- control
@@ -115,7 +124,8 @@ class RunContext:
             elif action == "stop" and updates.get("stop_reason") != "cancelled":
                 updates["stop_reason"] = "stopped"
                 await self.emit(
-                    "control", message="Stop requested: writing report from gathered evidence",
+                    "control",
+                    message="Stop requested: writing report from gathered evidence",
                     action="stop",
                 )
             elif action == "redirect" and command.get("message"):
@@ -124,10 +134,16 @@ class RunContext:
                 updates["guidance"] = guidance
                 updates["replan"] = True
                 await self.emit(
-                    "control", message=f"Redirected: {command['message']}", action="redirect",
+                    "control",
+                    message=f"Redirected: {command['message']}",
+                    action="redirect",
                     guidance=command["message"],
                 )
-        if self.budget.exhausted and not updates.get("stop_reason") and not state.get("stop_reason"):
+        if (
+            self.budget.exhausted
+            and not updates.get("stop_reason")
+            and not state.get("stop_reason")
+        ):
             updates["stop_reason"] = "budget"
         return updates
 
@@ -145,8 +161,12 @@ class RunContext:
             raise BudgetExceeded(f"Token budget of {self.budget.limit} exhausted")
         start_iso, started = now_iso(), time.perf_counter()
         request = LLMRequest(
-            system=system, messages=messages, agent=agent, tools=tools or [],
-            json_mode=json_mode, max_tokens=min(self.max_output_tokens, max(256, self.budget.remaining)),
+            system=system,
+            messages=messages,
+            agent=agent,
+            tools=tools or [],
+            json_mode=json_mode,
+            max_tokens=min(self.max_output_tokens, max(256, self.budget.remaining)),
         )
         ok = True
         try:
@@ -157,29 +177,56 @@ class RunContext:
         finally:
             latency_ms = int((time.perf_counter() - started) * 1000)
             if not ok:
-                await self.recorder.record_step(agent=agent, kind="llm", name="completion",
-                                                model=self.llm.model, latency_ms=latency_ms, ok=False)
-        cost = cost_usd(self.llm.name, response.model, response.usage.input_tokens,
-                        response.usage.output_tokens)
+                await self.recorder.record_step(
+                    agent=agent,
+                    kind="llm",
+                    name="completion",
+                    model=self.llm.model,
+                    latency_ms=latency_ms,
+                    ok=False,
+                )
+        cost = cost_usd(
+            self.llm.name, response.model, response.usage.input_tokens, response.usage.output_tokens
+        )
         self.budget.add(response.usage.input_tokens, response.usage.output_tokens)
         await self.recorder.record_step(
-            agent=agent, kind="llm", name="completion", model=response.model,
-            input_tokens=response.usage.input_tokens, output_tokens=response.usage.output_tokens,
-            cost_usd=cost, latency_ms=latency_ms,
+            agent=agent,
+            kind="llm",
+            name="completion",
+            model=response.model,
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+            cost_usd=cost,
+            latency_ms=latency_ms,
         )
         self.tracer.generation(
-            self.run_id, f"{agent}.llm", model=response.model, start=start_iso, end=now_iso(),
+            self.run_id,
+            f"{agent}.llm",
+            model=response.model,
+            start=start_iso,
+            end=now_iso(),
             input=[{"role": m.role, "content": truncate(m.content, 2000)} for m in messages],
-            output={"text": truncate(response.text, 4000),
-                    "tool_calls": [{"name": t.name, "arguments": t.arguments} for t in response.tool_calls]},
-            input_tokens=response.usage.input_tokens, output_tokens=response.usage.output_tokens,
+            output={
+                "text": truncate(response.text, 4000),
+                "tool_calls": [
+                    {"name": t.name, "arguments": t.arguments} for t in response.tool_calls
+                ],
+            },
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
             cost_usd=cost,
         )
         await self.emit(
-            "llm_call", agent, f"{response.usage.total} tokens in {latency_ms} ms",
-            model=response.model, input_tokens=response.usage.input_tokens,
-            output_tokens=response.usage.output_tokens, cost_usd=cost, latency_ms=latency_ms,
-            budget_used=self.budget.used, budget_limit=self.budget.limit,
+            "llm_call",
+            agent,
+            f"{response.usage.total} tokens in {latency_ms} ms",
+            model=response.model,
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+            cost_usd=cost,
+            latency_ms=latency_ms,
+            budget_used=self.budget.used,
+            budget_limit=self.budget.limit,
         )
         return response
 
@@ -187,14 +234,25 @@ class RunContext:
     async def call_tool(
         self, agent: str, name: str, arguments: dict[str, Any], registry: SourceRegistry
     ) -> dict[str, Any]:
-        await self.emit("tool_call", agent, f"{name}({json.dumps(arguments)[:200]})",
-                        tool=name, arguments=arguments)
+        await self.emit(
+            "tool_call",
+            agent,
+            f"{name}({json.dumps(arguments)[:200]})",
+            tool=name,
+            arguments=arguments,
+        )
         start_iso, started = now_iso(), time.perf_counter()
 
         async def on_retry(attempt: int, delay: float, exc: Exception) -> None:
-            await self.emit("tool_retry", agent, f"{name} attempt {attempt} failed ({exc}); "
-                            f"retrying in {delay:.2f}s", tool=name, attempt=attempt,
-                            delay_s=round(delay, 3), error=str(exc))
+            await self.emit(
+                "tool_retry",
+                agent,
+                f"{name} attempt {attempt} failed ({exc}); retrying in {delay:.2f}s",
+                tool=name,
+                attempt=attempt,
+                delay_s=round(delay, 3),
+                error=str(exc),
+            )
 
         ok = True
         try:
@@ -213,16 +271,32 @@ class RunContext:
             ok = False
             result = {"error": str(exc)}
         latency_ms = int((time.perf_counter() - started) * 1000)
-        await self.recorder.record_step(agent=agent, kind="tool", name=name,
-                                        latency_ms=latency_ms, ok=ok)
-        self.tracer.span(self.run_id, f"tool.{name}", start=start_iso, end=now_iso(),
-                         input=arguments, output=_summarize_result(result),
-                         level="DEFAULT" if ok else "WARNING")
-        await self.emit("tool_result", agent, _describe_result(name, result), tool=name, ok=ok,
-                        latency_ms=latency_ms, result=_summarize_result(result))
+        await self.recorder.record_step(
+            agent=agent, kind="tool", name=name, latency_ms=latency_ms, ok=ok
+        )
+        self.tracer.span(
+            self.run_id,
+            f"tool.{name}",
+            start=start_iso,
+            end=now_iso(),
+            input=arguments,
+            output=_summarize_result(result),
+            level="DEFAULT" if ok else "WARNING",
+        )
+        await self.emit(
+            "tool_result",
+            agent,
+            _describe_result(name, result),
+            tool=name,
+            ok=ok,
+            latency_ms=latency_ms,
+            result=_summarize_result(result),
+        )
         return result
 
-    async def _web_search(self, agent: str, arguments: dict[str, Any], on_retry: Any) -> dict[str, Any]:
+    async def _web_search(
+        self, agent: str, arguments: dict[str, Any], on_retry: Any
+    ) -> dict[str, Any]:
         query = str(arguments.get("query", "")).strip()
         if not query:
             return {"error": "query is required"}
@@ -235,12 +309,18 @@ class RunContext:
             if self.policy.is_allowed(r.url):
                 allowed.append(r.to_dict())
             else:
-                await self.emit("tool_blocked", agent, f"Filtered search result {r.url} (URL policy)",
-                                tool="web_search", url=r.url)
+                await self.emit(
+                    "tool_blocked",
+                    agent,
+                    f"Filtered search result {r.url} (URL policy)",
+                    tool="web_search",
+                    url=r.url,
+                )
         return {"query": query, "results": allowed}
 
-    async def _fetch_page(self, agent: str, arguments: dict[str, Any], registry: SourceRegistry,
-                          on_retry: Any) -> dict[str, Any]:
+    async def _fetch_page(
+        self, agent: str, arguments: dict[str, Any], registry: SourceRegistry, on_retry: Any
+    ) -> dict[str, Any]:
         url = str(arguments.get("url", "")).strip()
         self.policy.check(url)
         existing = registry.get(url)
@@ -249,18 +329,31 @@ class RunContext:
         source = existing or registry.add(url, page.title, truncate(content, 240), page.published)
         if existing is None:
             chunks = await self.memory.add(self.run_id, source["id"], content)
-            await self.emit("memory", agent, f"Stored {chunks} chunks from source [{source['id']}]",
-                            source_id=source["id"], chunks=chunks)
-        return {"source_id": source["id"], "url": source["url"], "title": source["title"],
-                "content": truncate(content, 4000)}
+            await self.emit(
+                "memory",
+                agent,
+                f"Stored {chunks} chunks from source [{source['id']}]",
+                source_id=source["id"],
+                chunks=chunks,
+            )
+        return {
+            "source_id": source["id"],
+            "url": source["url"],
+            "title": source["title"],
+            "content": truncate(content, 4000),
+        }
 
 
 def _summarize_result(result: dict[str, Any]) -> dict[str, Any]:
     if "results" in result:
         return {"results": [{"url": r["url"], "title": r["title"]} for r in result["results"]]}
     if "content" in result:
-        return {"source_id": result["source_id"], "url": result["url"], "title": result["title"],
-                "chars": len(result["content"])}
+        return {
+            "source_id": result["source_id"],
+            "url": result["url"],
+            "title": result["title"],
+            "chars": len(result["content"]),
+        }
     return result
 
 

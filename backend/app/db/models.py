@@ -20,7 +20,7 @@ def new_id() -> str:
 
 
 def _ts(**kwargs: Any) -> Any:
-    return Field(default_factory=utcnow, sa_type=DateTime(timezone=True), **kwargs)  # type: ignore[call-overload]
+    return Field(default_factory=utcnow, sa_type=DateTime(timezone=True), **kwargs)
 
 
 class Role(StrEnum):
@@ -67,8 +67,8 @@ class RefreshToken(SQLModel, table=True):
     id: str = Field(primary_key=True, max_length=32)  # jti
     user_id: str = Field(foreign_key="users.id", index=True, max_length=32)
     token_hash: str = Field(max_length=64)
-    expires_at: datetime = Field(sa_type=DateTime(timezone=True))  # type: ignore[call-overload]
-    revoked_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))  # type: ignore[call-overload]
+    expires_at: datetime = Field(sa_type=DateTime(timezone=True))
+    revoked_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     created_at: datetime = _ts()
 
 
@@ -105,8 +105,8 @@ class ResearchRun(SQLModel, table=True):
     trace_url: str | None = Field(default=None, max_length=500)
 
     created_at: datetime = _ts(index=True)
-    started_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))  # type: ignore[call-overload]
-    completed_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))  # type: ignore[call-overload]
+    started_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    completed_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
     @property
     def total_tokens(self) -> int:

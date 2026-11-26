@@ -7,6 +7,7 @@ Storage is pgvector on PostgreSQL, or an in-process store for SQLite/tests.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -35,7 +36,7 @@ class HashingEmbedder:
     def embed(self, value: str) -> list[float]:
         vec = [0.0] * self.dim
         toks = [stem(t) for t in tokenize(value)]
-        feats = toks + [f"{a}_{b}" for a, b in zip(toks, toks[1:], strict=False)]
+        feats = toks + [f"{a}_{b}" for a, b in itertools.pairwise(toks)]
         for feat in feats:
             digest = hashlib.blake2b(feat.encode(), digest_size=8).digest()
             idx = int.from_bytes(digest[:4], "little") % self.dim

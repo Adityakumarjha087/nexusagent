@@ -11,7 +11,9 @@ def build_llm(settings: Settings) -> LLMProvider:
     if provider == "fake":
         from app.llm.fake import FakeLLM
 
-        return FakeLLM(model=settings.llm_model or "nexus-fake-1", latency_ms=settings.fake_llm_latency_ms)
+        return FakeLLM(
+            model=settings.llm_model or "nexus-fake-1", latency_ms=settings.fake_llm_latency_ms
+        )
     if provider == "anthropic":
         from app.llm.anthropic_provider import AnthropicProvider
 

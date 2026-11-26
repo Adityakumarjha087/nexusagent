@@ -39,7 +39,8 @@ class GeminiProvider(LLMProvider):
                 if msg.content:
                     parts.append({"text": msg.content})
                 parts += [
-                    {"functionCall": {"name": tc.name, "args": tc.arguments}} for tc in msg.tool_calls
+                    {"functionCall": {"name": tc.name, "args": tc.arguments}}
+                    for tc in msg.tool_calls
                 ]
                 contents.append({"role": "model", "parts": parts})
             else:
@@ -167,7 +168,9 @@ class OllamaProvider(LLMProvider):
             if isinstance(args, str):
                 args = json.loads(args or "{}")
             calls.append(
-                ToolCall(id=f"call_{uuid.uuid4().hex[:10]}", name=tc["function"]["name"], arguments=args)
+                ToolCall(
+                    id=f"call_{uuid.uuid4().hex[:10]}", name=tc["function"]["name"], arguments=args
+                )
             )
         return LLMResponse(
             text=message.get("content", ""),

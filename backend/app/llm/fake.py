@@ -34,7 +34,10 @@ _LEADING = re.compile(
 
 FACETS = [
     ("What is {t}, and what background is needed to understand it?", "Establish definitions."),
-    ("What is the current state of {t}, including leading approaches and players?", "Map the landscape."),
+    (
+        "What is the current state of {t}, including leading approaches and players?",
+        "Map the landscape.",
+    ),
     ("What are the main benefits and opportunities of {t}?", "Identify upside."),
     ("What are the key risks, limitations and criticisms of {t}?", "Surface downsides."),
     ("What does recent evidence and data show about {t}?", "Ground in data."),
@@ -163,7 +166,9 @@ class FakeLLM(LLMProvider):
                         urls.append(url)
             urls = urls[:per_q]
             if not urls:
-                return json.dumps({"thought": "Search returned nothing useful.", "findings": []}), []
+                return json.dumps(
+                    {"thought": "Search returned nothing useful.", "findings": []}
+                ), []
             calls = [ToolCall(_call_id(sub_q, u), "fetch_page", {"url": u}) for u in urls]
             return f"Found {len(urls)} promising sources; reading them now.", calls
 
@@ -215,9 +220,8 @@ class FakeLLM(LLMProvider):
                 )
         unsupported = [f["id"] for f in findings if f.get("support_score", 1) < 0.35]
         verdict = "needs_more" if gaps else "sufficient"
-        thought = (
-            f"Reviewed {len(findings)} findings across {len(plan)} sub-questions. "
-            + (f"{len(gaps)} coverage gap(s) found." if gaps else "Coverage looks sufficient.")
+        thought = f"Reviewed {len(findings)} findings across {len(plan)} sub-questions. " + (
+            f"{len(gaps)} coverage gap(s) found." if gaps else "Coverage looks sufficient."
         )
         payload = {
             "thought": thought,

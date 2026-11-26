@@ -55,9 +55,13 @@ def build_fetcher(settings: Settings) -> PageFetcher:
 
 def build_tracer(settings: Settings) -> Tracer:
     if settings.langfuse_enabled:
-        assert settings.langfuse_host and settings.langfuse_public_key and settings.langfuse_secret_key
+        assert (
+            settings.langfuse_host and settings.langfuse_public_key and settings.langfuse_secret_key
+        )
         return LangfuseTracer(
-            settings.langfuse_host, settings.langfuse_public_key, settings.langfuse_secret_key,
+            settings.langfuse_host,
+            settings.langfuse_public_key,
+            settings.langfuse_secret_key,
             public_url=settings.langfuse_public_url,
         )
     return NoopTracer()
@@ -81,13 +85,16 @@ class Container:
     def sandbox(self) -> ToolSandbox:
         s = self.settings
         return ToolSandbox(
-            timeout_seconds=s.tool_timeout_seconds, max_retries=s.tool_max_retries,
-            backoff_base=s.tool_backoff_base_seconds, backoff_max=s.tool_backoff_max_seconds,
+            timeout_seconds=s.tool_timeout_seconds,
+            max_retries=s.tool_max_retries,
+            backoff_base=s.tool_backoff_base_seconds,
+            backoff_max=s.tool_backoff_max_seconds,
         )
 
     def url_policy(self) -> UrlPolicy:
-        return UrlPolicy(allowlist=list(self.settings.url_allowlist),
-                         denylist=list(self.settings.url_denylist))
+        return UrlPolicy(
+            allowlist=list(self.settings.url_allowlist), denylist=list(self.settings.url_denylist)
+        )
 
     async def aclose(self) -> None:
         for closer in reversed(self._closers):
@@ -106,11 +113,13 @@ async def _postgres_checkpointer(settings: Settings) -> tuple[BaseCheckpointSave
 
     conninfo = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
     pool: AsyncConnectionPool[Any] = AsyncConnectionPool(
-        conninfo, open=False, max_size=10,
+        conninfo,
+        open=False,
+        max_size=10,
         kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
     )
     await pool.open()
-    saver = AsyncPostgresSaver(pool)  # type: ignore[arg-type]
+    saver = AsyncPostgresSaver(pool)
     await saver.setup()
     return saver, pool.close
 

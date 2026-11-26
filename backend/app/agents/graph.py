@@ -25,7 +25,9 @@ NodeFn = Callable[[RunContext, ResearchState], Awaitable[dict[str, Any]]]
 NODE_NAMES = ("planner", "human_review", "researcher", "critic", "writer")
 
 
-def _instrument(ctx: RunContext, name: str, fn: NodeFn) -> Callable[[ResearchState], Awaitable[dict[str, Any]]]:
+def _instrument(
+    ctx: RunContext, name: str, fn: NodeFn
+) -> Callable[[ResearchState], Awaitable[dict[str, Any]]]:
     async def wrapped(state: ResearchState) -> dict[str, Any]:
         if state.get("stop_reason") == "cancelled":
             return {}
@@ -40,15 +42,30 @@ def _instrument(ctx: RunContext, name: str, fn: NodeFn) -> Callable[[ResearchSta
             raise
         except Exception as exc:
             await ctx.emit("error", name, f"{name} failed: {exc}")
-            ctx.tracer.span(ctx.run_id, f"node.{name}", start=start_iso, end=now_iso(),
-                            level="ERROR", output={"error": str(exc)})
+            ctx.tracer.span(
+                ctx.run_id,
+                f"node.{name}",
+                start=start_iso,
+                end=now_iso(),
+                level="ERROR",
+                output={"error": str(exc)},
+            )
             raise
         latency_ms = int((time.perf_counter() - started) * 1000)
         await ctx.recorder.record_step(agent=name, kind="node", name=name, latency_ms=latency_ms)
-        ctx.tracer.span(ctx.run_id, f"node.{name}", start=start_iso, end=now_iso(),
-                        output={k: v for k, v in result.items() if k in ("stop_reason", "critique", "title")})
-        await ctx.emit("node_end", name, f"{name.replace('_', ' ').title()} finished in {latency_ms} ms",
-                       latency_ms=latency_ms)
+        ctx.tracer.span(
+            ctx.run_id,
+            f"node.{name}",
+            start=start_iso,
+            end=now_iso(),
+            output={k: v for k, v in result.items() if k in ("stop_reason", "critique", "title")},
+        )
+        await ctx.emit(
+            "node_end",
+            name,
+            f"{name.replace('_', ' ').title()} finished in {latency_ms} ms",
+            latency_ms=latency_ms,
+        )
         return result
 
     wrapped.__name__ = name
@@ -92,16 +109,20 @@ def build_graph(
     ctx: RunContext, checkpointer: BaseCheckpointSaver[Any] | None = None
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
     graph = StateGraph(ResearchState)
-    graph.add_node("planner", _instrument(ctx, "planner", nodes.planner))
-    graph.add_node("human_review", _instrument(ctx, "human_review", nodes.human_review))
-    graph.add_node("researcher", _instrument(ctx, "researcher", nodes.researcher))
-    graph.add_node("critic", _instrument(ctx, "critic", nodes.critic))
-    graph.add_node("writer", _instrument(ctx, "writer", nodes.writer))
+    graph.add_node("planner", _instrument(ctx, "planner", nodes.planner))  # type: ignore[call-overload]
+    graph.add_node("human_review", _instrument(ctx, "human_review", nodes.human_review))  # type: ignore[call-overload]
+    graph.add_node("researcher", _instrument(ctx, "researcher", nodes.researcher))  # type: ignore[call-overload]
+    graph.add_node("critic", _instrument(ctx, "critic", nodes.critic))  # type: ignore[call-overload]
+    graph.add_node("writer", _instrument(ctx, "writer", nodes.writer))  # type: ignore[call-overload]
     graph.add_edge(START, "planner")
     graph.add_conditional_edges("planner", route_after_planner, ["human_review", "researcher", END])
     graph.add_conditional_edges("human_review", route_after_review, ["researcher", END])
-    graph.add_conditional_edges("researcher", route_after_researcher, ["critic", "writer", "planner", END])
-    graph.add_conditional_edges("critic", route_after_critic, ["researcher", "writer", "planner", END])
+    graph.add_conditional_edges(
+        "researcher", route_after_researcher, ["critic", "writer", "planner", END]
+    )
+    graph.add_conditional_edges(
+        "critic", route_after_critic, ["researcher", "writer", "planner", END]
+    )
     graph.add_edge("writer", END)
     return graph.compile(checkpointer=checkpointer)
 

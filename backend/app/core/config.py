@@ -67,7 +67,13 @@ class Settings(BaseSettings):
     tool_backoff_max_seconds: float = 8.0
     url_allowlist: list[str] = Field(default_factory=list)
     url_denylist: list[str] = Field(
-        default_factory=lambda: ["localhost", "127.0.0.1", "*.internal", "169.254.169.254", "adnetwork.example"]
+        default_factory=lambda: [
+            "localhost",
+            "127.0.0.1",
+            "*.internal",
+            "169.254.169.254",
+            "adnetwork.example",
+        ]
     )
     max_page_chars: int = 20000
 

@@ -62,7 +62,9 @@ class FakeFetcher(PageFetcher):
             self._failures[url] = seen + 1
             raise TransientToolError("503 Service Unavailable (simulated flaky host)")
         title, text = await asyncio.to_thread(extract_main_text, page.to_html(), url)
-        return FetchedPage(url=url, title=title or page.title, content=text, published=page.published)
+        return FetchedPage(
+            url=url, title=title or page.title, content=text, published=page.published
+        )
 
 
 class HttpFetcher(PageFetcher):

@@ -25,19 +25,50 @@ def _now() -> str:
 
 class Tracer(ABC):
     @abstractmethod
-    def trace(self, trace_id: str, name: str, *, input: Any = None, metadata: dict[str, Any] | None = None,
-              user_id: str | None = None) -> None: ...
+    def trace(
+        self,
+        trace_id: str,
+        name: str,
+        *,
+        input: Any = None,
+        metadata: dict[str, Any] | None = None,
+        user_id: str | None = None,
+    ) -> None: ...
 
     @abstractmethod
-    def span(self, trace_id: str, name: str, *, start: str, end: str, input: Any = None,
-             output: Any = None, level: str = "DEFAULT", metadata: dict[str, Any] | None = None) -> str: ...
+    def span(
+        self,
+        trace_id: str,
+        name: str,
+        *,
+        start: str,
+        end: str,
+        input: Any = None,
+        output: Any = None,
+        level: str = "DEFAULT",
+        metadata: dict[str, Any] | None = None,
+    ) -> str: ...
 
     @abstractmethod
-    def generation(self, trace_id: str, name: str, *, model: str, start: str, end: str, input: Any,
-                   output: Any, input_tokens: int, output_tokens: int, cost_usd: float) -> str: ...
+    def generation(
+        self,
+        trace_id: str,
+        name: str,
+        *,
+        model: str,
+        start: str,
+        end: str,
+        input: Any,
+        output: Any,
+        input_tokens: int,
+        output_tokens: int,
+        cost_usd: float,
+    ) -> str: ...
 
     @abstractmethod
-    def update_trace(self, trace_id: str, *, output: Any = None, metadata: dict[str, Any] | None = None) -> None: ...
+    def update_trace(
+        self, trace_id: str, *, output: Any = None, metadata: dict[str, Any] | None = None
+    ) -> None: ...
 
     async def flush(self) -> None:  # pragma: no cover - default no-op
         return None
@@ -83,33 +114,99 @@ class LangfuseTracer(Tracer):
         self._buffer: list[dict[str, Any]] = []
 
     def _push(self, type_: str, body: dict[str, Any]) -> None:
-        self._buffer.append({"id": uuid.uuid4().hex, "timestamp": _now(), "type": type_, "body": body})
+        self._buffer.append(
+            {"id": uuid.uuid4().hex, "timestamp": _now(), "type": type_, "body": body}
+        )
 
-    def trace(self, trace_id: str, name: str, *, input: Any = None, metadata: dict[str, Any] | None = None,
-              user_id: str | None = None) -> None:
-        self._push("trace-create", {"id": trace_id, "name": name, "input": input,
-                                    "metadata": metadata or {}, "userId": user_id, "timestamp": _now()})
+    def trace(
+        self,
+        trace_id: str,
+        name: str,
+        *,
+        input: Any = None,
+        metadata: dict[str, Any] | None = None,
+        user_id: str | None = None,
+    ) -> None:
+        self._push(
+            "trace-create",
+            {
+                "id": trace_id,
+                "name": name,
+                "input": input,
+                "metadata": metadata or {},
+                "userId": user_id,
+                "timestamp": _now(),
+            },
+        )
 
-    def update_trace(self, trace_id: str, *, output: Any = None, metadata: dict[str, Any] | None = None) -> None:
+    def update_trace(
+        self, trace_id: str, *, output: Any = None, metadata: dict[str, Any] | None = None
+    ) -> None:
         self._push("trace-create", {"id": trace_id, "output": output, "metadata": metadata or {}})
 
-    def span(self, trace_id: str, name: str, *, start: str, end: str, input: Any = None,
-             output: Any = None, level: str = "DEFAULT", metadata: dict[str, Any] | None = None) -> str:
+    def span(
+        self,
+        trace_id: str,
+        name: str,
+        *,
+        start: str,
+        end: str,
+        input: Any = None,
+        output: Any = None,
+        level: str = "DEFAULT",
+        metadata: dict[str, Any] | None = None,
+    ) -> str:
         span_id = uuid.uuid4().hex
-        self._push("span-create", {"id": span_id, "traceId": trace_id, "name": name, "startTime": start,
-                                   "endTime": end, "input": input, "output": output, "level": level,
-                                   "metadata": metadata or {}})
+        self._push(
+            "span-create",
+            {
+                "id": span_id,
+                "traceId": trace_id,
+                "name": name,
+                "startTime": start,
+                "endTime": end,
+                "input": input,
+                "output": output,
+                "level": level,
+                "metadata": metadata or {},
+            },
+        )
         return span_id
 
-    def generation(self, trace_id: str, name: str, *, model: str, start: str, end: str, input: Any,
-                   output: Any, input_tokens: int, output_tokens: int, cost_usd: float) -> str:
+    def generation(
+        self,
+        trace_id: str,
+        name: str,
+        *,
+        model: str,
+        start: str,
+        end: str,
+        input: Any,
+        output: Any,
+        input_tokens: int,
+        output_tokens: int,
+        cost_usd: float,
+    ) -> str:
         gen_id = uuid.uuid4().hex
-        self._push("generation-create", {
-            "id": gen_id, "traceId": trace_id, "name": name, "model": model, "startTime": start,
-            "endTime": end, "input": input, "output": output,
-            "usage": {"input": input_tokens, "output": output_tokens, "unit": "TOKENS",
-                      "totalCost": cost_usd},
-        })
+        self._push(
+            "generation-create",
+            {
+                "id": gen_id,
+                "traceId": trace_id,
+                "name": name,
+                "model": model,
+                "startTime": start,
+                "endTime": end,
+                "input": input,
+                "output": output,
+                "usage": {
+                    "input": input_tokens,
+                    "output": output_tokens,
+                    "unit": "TOKENS",
+                    "totalCost": cost_usd,
+                },
+            },
+        )
         return gen_id
 
     @property
@@ -123,7 +220,9 @@ class LangfuseTracer(Tracer):
         try:
             resp = await self._http.post("/api/public/ingestion", json={"batch": batch})
             if resp.status_code >= 400:
-                log.warning("langfuse_ingestion_failed", status=resp.status_code, body=resp.text[:200])
+                log.warning(
+                    "langfuse_ingestion_failed", status=resp.status_code, body=resp.text[:200]
+                )
         except httpx.HTTPError as exc:
             log.warning("langfuse_unreachable", error=str(exc))
 

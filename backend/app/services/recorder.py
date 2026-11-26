@@ -6,8 +6,9 @@ import asyncio
 from typing import Any
 
 from sqlalchemy import func, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.db.models import ResearchRun, RunEvent, RunStep, utcnow
@@ -52,15 +53,32 @@ class RunRecorder:
         message: str = "",
         data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        async with self._lock, self.sessionmaker() as session:
-            seq = await self._next_seq(session)
-            event = RunEvent(
-                run_id=self.run_id, seq=seq, type=type_, agent=agent, message=message,
-                data=data or {}, created_at=utcnow(),
-            )
-            session.add(event)
-            await session.commit()
-            payload = serialize_event(event)
+        """Persist + publish an event. Sequence numbers are per run and gap-free; concurrent
+        writers (API control requests vs. the worker) are reconciled by retrying on conflict."""
+        async with self._lock:
+            for attempt in range(8):
+                async with self.sessionmaker() as session:
+                    seq = await self._next_seq(session)
+                    event = RunEvent(
+                        run_id=self.run_id,
+                        seq=seq,
+                        type=type_,
+                        agent=agent,
+                        message=message,
+                        data=data or {},
+                        created_at=utcnow(),
+                    )
+                    session.add(event)
+                    try:
+                        await session.commit()
+                    except IntegrityError:
+                        await session.rollback()
+                        self._seq = None
+                        if attempt == 7:
+                            raise
+                        continue
+                    payload = serialize_event(event)
+                    break
         await self.bus.publish(self.run_id, payload)
         return payload
 
@@ -80,14 +98,21 @@ class RunRecorder:
         async with self.sessionmaker() as session:
             session.add(
                 RunStep(
-                    run_id=self.run_id, agent=agent, kind=kind, name=name, model=model,
-                    input_tokens=input_tokens, output_tokens=output_tokens, cost_usd=cost_usd,
-                    latency_ms=latency_ms, ok=ok,
+                    run_id=self.run_id,
+                    agent=agent,
+                    kind=kind,
+                    name=name,
+                    model=model,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    cost_usd=cost_usd,
+                    latency_ms=latency_ms,
+                    ok=ok,
                 )
             )
             if kind == "llm":
                 await session.exec(
-                    update(ResearchRun)  # type: ignore[call-overload]
+                    update(ResearchRun)
                     .where(ResearchRun.id == self.run_id)  # type: ignore[arg-type]
                     .values(
                         tokens_input=ResearchRun.tokens_input + input_tokens,
@@ -102,6 +127,6 @@ class RunRecorder:
             return
         async with self.sessionmaker() as session:
             await session.exec(
-                update(ResearchRun).where(ResearchRun.id == self.run_id).values(**fields)  # type: ignore[call-overload, arg-type]
+                update(ResearchRun).where(col(ResearchRun.id) == self.run_id).values(**fields)
             )
             await session.commit()

@@ -96,7 +96,9 @@ class AnthropicProvider(LLMProvider):
             if block.type == "text":
                 text_parts.append(block.text)
             elif block.type == "tool_use":
-                args = block.input if isinstance(block.input, dict) else json.loads(str(block.input))
+                args = (
+                    block.input if isinstance(block.input, dict) else json.loads(str(block.input))
+                )
                 calls.append(ToolCall(id=block.id, name=block.name, arguments=dict(args)))
         raw = [block.to_dict() for block in response.content]
         return LLMResponse(

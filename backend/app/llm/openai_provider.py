@@ -49,7 +49,11 @@ class OpenAIProvider(LLMProvider):
     ) -> None:
         self.model = model or DEFAULT_MODEL
         self._client = openai.AsyncOpenAI(
-            api_key=api_key, base_url=base_url, timeout=timeout, max_retries=2, http_client=http_client
+            api_key=api_key,
+            base_url=base_url,
+            timeout=timeout,
+            max_retries=2,
+            http_client=http_client,
         )
 
     async def complete(self, request: LLMRequest) -> LLMResponse:
@@ -82,8 +86,8 @@ class OpenAIProvider(LLMProvider):
         calls = [
             ToolCall(
                 id=tc.id,
-                name=tc.function.name,  # type: ignore[union-attr]
-                arguments=json.loads(tc.function.arguments or "{}"),  # type: ignore[union-attr]
+                name=tc.function.name,
+                arguments=json.loads(tc.function.arguments or "{}"),
             )
             for tc in (choice.message.tool_calls or [])
         ]
@@ -91,7 +95,9 @@ class OpenAIProvider(LLMProvider):
         return LLMResponse(
             text=choice.message.content or "",
             tool_calls=calls,
-            usage=Usage(usage.prompt_tokens if usage else 0, usage.completion_tokens if usage else 0),
+            usage=Usage(
+                usage.prompt_tokens if usage else 0, usage.completion_tokens if usage else 0
+            ),
             model=response.model,
             stop_reason=choice.finish_reason,
         )

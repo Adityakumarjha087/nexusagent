@@ -46,13 +46,18 @@ class FakeSearch(SearchProvider):
     name = "fake"
 
     def __init__(
-        self, pages: tuple[CorpusPage, ...] | None = None, latency_ms: int = 0, k1: float = 1.4,
+        self,
+        pages: tuple[CorpusPage, ...] | None = None,
+        latency_ms: int = 0,
+        k1: float = 1.4,
         b: float = 0.75,
     ) -> None:
         self.pages = pages if pages is not None else load_corpus()
         self.latency_ms = latency_ms
         self.k1, self.b = k1, b
-        self._docs = [Counter(stem(t) for t in tokenize(f"{p.title} {p.title} {p.text}")) for p in self.pages]
+        self._docs = [
+            Counter(stem(t) for t in tokenize(f"{p.title} {p.title} {p.text}")) for p in self.pages
+        ]
         self._lens = [sum(d.values()) for d in self._docs]
         self._avg = sum(self._lens) / max(1, len(self._lens))
         df: Counter[str] = Counter()
@@ -67,7 +72,9 @@ class FakeSearch(SearchProvider):
         for term in q_terms:
             tf = doc.get(term, 0)
             if tf:
-                norm = tf * (self.k1 + 1) / (tf + self.k1 * (1 - self.b + self.b * length / self._avg))
+                norm = (
+                    tf * (self.k1 + 1) / (tf + self.k1 * (1 - self.b + self.b * length / self._avg))
+                )
                 score += self._idf.get(term, 0.0) * norm
         return score
 
@@ -78,13 +85,15 @@ class FakeSearch(SearchProvider):
         scored = sorted(
             ((self._score(i, q_terms), i) for i in range(len(self.pages))), reverse=True
         )
-        results = []
+        results: list[SearchResult] = []
         for score, idx in scored:
             if score <= 0 or len(results) >= max_results:
                 break
             page = self.pages[idx]
             results.append(
-                SearchResult(page.url, page.title, truncate(page.paragraphs[0], 220), round(score, 3))
+                SearchResult(
+                    page.url, page.title, truncate(page.paragraphs[0], 220), round(score, 3)
+                )
             )
         return results
 
@@ -94,7 +103,9 @@ class TavilySearch(SearchProvider):
 
     def __init__(self, api_key: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._api_key = api_key
-        self._http = httpx.AsyncClient(base_url="https://api.tavily.com", transport=transport, timeout=20)
+        self._http = httpx.AsyncClient(
+            base_url="https://api.tavily.com", transport=transport, timeout=20
+        )
 
     async def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
         resp = await self._http.post(
@@ -104,7 +115,12 @@ class TavilySearch(SearchProvider):
         )
         _raise_for_status(resp, "Tavily")
         return [
-            SearchResult(r["url"], r.get("title", ""), truncate(r.get("content", ""), 300), r.get("score", 0.0))
+            SearchResult(
+                r["url"],
+                r.get("title", ""),
+                truncate(r.get("content", ""), 300),
+                r.get("score", 0.0),
+            )
             for r in resp.json().get("results", [])
         ][:max_results]
 
@@ -114,7 +130,9 @@ class SerpAPISearch(SearchProvider):
 
     def __init__(self, api_key: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._api_key = api_key
-        self._http = httpx.AsyncClient(base_url="https://serpapi.com", transport=transport, timeout=20)
+        self._http = httpx.AsyncClient(
+            base_url="https://serpapi.com", transport=transport, timeout=20
+        )
 
     async def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
         resp = await self._http.get(

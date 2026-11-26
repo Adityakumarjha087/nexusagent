@@ -80,9 +80,7 @@ class ToolSandbox:
             delay *= random.uniform(0.5, 1.0)  # noqa: S311 - jitter, not crypto
         return delay
 
-    async def run(
-        self, fn: Callable[[], Awaitable[T]], *, on_retry: RetryHook | None = None
-    ) -> T:
+    async def run(self, fn: Callable[[], Awaitable[T]], *, on_retry: RetryHook | None = None) -> T:
         last_exc: Exception | None = None
         for attempt in range(self.max_retries + 1):
             try:

@@ -66,10 +66,13 @@ class DepthConfig:
 
 
 DEPTHS: dict[str, DepthConfig] = {
-    "quick": DepthConfig(max_subquestions=2, sources_per_question=2, max_critic_loops=0,
-                         min_sources_per_question=1),
-    "standard": DepthConfig(max_subquestions=4, sources_per_question=3, max_critic_loops=1,
-                            min_sources_per_question=2),
-    "deep": DepthConfig(max_subquestions=6, sources_per_question=5, max_critic_loops=2,
-                        min_sources_per_question=3),
+    "quick": DepthConfig(
+        max_subquestions=2, sources_per_question=2, max_critic_loops=0, min_sources_per_question=1
+    ),
+    "standard": DepthConfig(
+        max_subquestions=4, sources_per_question=3, max_critic_loops=1, min_sources_per_question=2
+    ),
+    "deep": DepthConfig(
+        max_subquestions=6, sources_per_question=5, max_critic_loops=2, min_sources_per_question=3
+    ),
 }

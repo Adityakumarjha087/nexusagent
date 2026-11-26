@@ -56,11 +56,13 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "S", "ASYNC", "RUF", "SIM"]
-ignore = ["S101", "B008", "RUF012"]
+ignore = ["S101", "B008", "RUF012", "N818"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S105", "S106", "S311"]
+"tests/**" = ["S105", "S106", "S107", "S311", "E501", "SIM117"]
+"alembic/**" = ["E402"]
 "app/seed.py" = ["S106"]
+"app/tools/corpus.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -78,11 +80,12 @@ disallow_untyped_decorators = false
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-filterwarnings = ["ignore::DeprecationWarning"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::urllib3.exceptions.DependencyWarning"]
 
 [tool.coverage.run]
 source = ["app"]
 omit = ["app/worker.py"]
+concurrency = ["greenlet", "thread"]
 
 [tool.coverage.report]
 show_missing = true

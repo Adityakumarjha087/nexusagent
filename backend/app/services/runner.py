@@ -59,13 +59,25 @@ class RunService:
             log.warning("run_start_skipped", run_id=run_id, status=getattr(run, "status", None))
             return
         ctx = self._context(run)
-        await ctx.recorder.persist(started_at=utcnow(), llm_provider=ctx.llm.name, llm_model=ctx.llm.model,
-                                   trace_url=self.c.tracer.trace_url(run.id))
+        await ctx.recorder.persist(
+            started_at=utcnow(),
+            llm_provider=ctx.llm.name,
+            llm_model=ctx.llm.model,
+            trace_url=self.c.tracer.trace_url(run.id),
+        )
         await ctx.set_status(RunStatus.PLANNING.value)
-        self.c.tracer.trace(run.id, "research-run", input={"question": run.question},
-                            metadata={"depth": run.depth.value, "budget": run.token_budget,
-                                      "provider": ctx.llm.name, "model": ctx.llm.model},
-                            user_id=run.owner_id)
+        self.c.tracer.trace(
+            run.id,
+            "research-run",
+            input={"question": run.question},
+            metadata={
+                "depth": run.depth.value,
+                "budget": run.token_budget,
+                "provider": ctx.llm.name,
+                "model": ctx.llm.model,
+            },
+            user_id=run.owner_id,
+        )
         initial: ResearchState = {
             "run_id": run.id,
             "question": run.question,
@@ -97,13 +109,16 @@ class RunService:
         config = self._config(ctx.run_id)
         started = time.perf_counter()
         try:
-            await graph.ainvoke(graph_input, config)  # type: ignore[arg-type]
+            await graph.ainvoke(graph_input, config)  # type: ignore[call-overload]
             snapshot = await graph.aget_state(config)  # type: ignore[arg-type]
             elapsed = int((time.perf_counter() - started) * 1000)
             await self._add_latency(ctx, elapsed)
             if snapshot.next:
-                await ctx.set_status(RunStatus.AWAITING_APPROVAL.value, "Plan ready for review",
-                                     plan=snapshot.values.get("plan", []))
+                await ctx.set_status(
+                    RunStatus.AWAITING_APPROVAL.value,
+                    "Plan ready for review",
+                    plan=snapshot.values.get("plan", []),
+                )
             else:
                 await self._finalize(ctx, snapshot.values)
         except Exception as exc:
@@ -138,7 +153,10 @@ class RunService:
             completed_at=utcnow(),
         )
         self.c.tracer.update_trace(
-            ctx.run_id, output={"title": values.get("title"), "report_chars": len(values.get("report") or "")},
+            ctx.run_id,
+            output={"title": values.get("title"), "report_chars": len(values.get("report") or "")},
             metadata={"status": "completed", "tokens": ctx.budget.used, "stop_reason": reason},
         )
-        await ctx.set_status(RunStatus.COMPLETED.value, "Report ready", budget_exhausted=reason == "budget")
+        await ctx.set_status(
+            RunStatus.COMPLETED.value, "Report ready", budget_exhausted=reason == "budget"
+        )
