@@ -41,6 +41,7 @@ dev = [
   "mypy>=1.13",
   "types-markdown",
   "asgi-lifespan>=2.1",
+  "websockets>=17.4",
 ]
 
 [build-system]

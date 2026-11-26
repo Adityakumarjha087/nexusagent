@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 from app.db.models import Depth, RunStatus
 
@@ -70,6 +70,10 @@ class RunSummary(BaseModel):
     created_at: datetime
     started_at: datetime | None
     completed_at: datetime | None
+
+    @field_serializer("cost_usd")
+    def _round_cost(self, value: float) -> float:
+        return round(value, 6)
 
 
 class RunDetail(RunSummary):

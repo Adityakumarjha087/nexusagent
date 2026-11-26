@@ -953,6 +953,7 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
     { name = "types-markdown" },
+    { name = "websockets" },
 ]
 
 [package.metadata]
@@ -994,6 +995,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=5.0" },
     { name = "ruff", specifier = ">=0.7" },
     { name = "types-markdown" },
+    { name = "websockets", specifier = ">=17.4" },
 ]
 
 [[package]]

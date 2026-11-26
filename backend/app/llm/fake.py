@@ -47,8 +47,9 @@ FACET_ORDER = {2: [1, 3], 3: [0, 1, 3], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: 
 
 
 _FRAMING = re.compile(
-    r"^(the\s+)?(current\s+state|state|latest\s+developments|recent\s+developments|"
-    r"main\s+benefits|benefits|key\s+risks|risks|pros\s+and\s+cons|outlook|future)\s+(of|in|for)\s+",
+    r"^(the\s+)?((main|key|potential)\s+)?(current\s+state|state|latest\s+developments|"
+    r"recent\s+developments|benefits(\s+and\s+(risks|drawbacks|limitations|costs))?|"
+    r"risks(\s+and\s+benefits)?|pros\s+and\s+cons|impact|effects?|outlook|future)\s+(of|in|for|on)\s+",
     re.IGNORECASE,
 )
 

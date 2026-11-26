@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 LLMProviderName = Literal["fake", "anthropic", "openai", "gemini", "ollama"]
 SearchProviderName = Literal["fake", "tavily", "serpapi"]
@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = True
     api_prefix: str = "/api/v1"
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:20400"])
+    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:20400"])
 
     # Persistence
     database_url: str = "sqlite+aiosqlite:///./nexusagent.db"
@@ -65,8 +65,8 @@ class Settings(BaseSettings):
     tool_max_retries: int = 3
     tool_backoff_base_seconds: float = 0.5
     tool_backoff_max_seconds: float = 8.0
-    url_allowlist: list[str] = Field(default_factory=list)
-    url_denylist: list[str] = Field(
+    url_allowlist: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    url_denylist: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "localhost",
             "127.0.0.1",
