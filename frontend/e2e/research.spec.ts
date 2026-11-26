@@ -23,7 +23,7 @@ test("researcher approves an edited plan, watches the live run and reads the cit
   const review = page.getByTestId("plan-review");
   await expect(review).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("agent-node-human_review")).toHaveAttribute("data-state", "waiting");
-  const first = review.getByLabel("Sub-question 1");
+  const first = review.getByLabel("Sub-question 1", { exact: true });
   await first.fill("What are the main benefits of solid-state batteries for electric vehicles?");
   await review.getByRole("button", { name: "Approve edited plan" }).click();
 
@@ -53,7 +53,7 @@ test("researcher approves an edited plan, watches the live run and reads the cit
   // Session history shows the run and supports search.
   await page.getByRole("link", { name: "History" }).click();
   await page.getByLabel("Search sessions").fill("solid-state");
-  await expect(page.getByTestId("run-row").first()).toContainText("solid-state");
+  await expect(page.getByTestId("run-row").first()).toContainText(/solid-state/i);
 });
 
 test("dark mode toggle and seeded demo login", async ({ page }) => {
