@@ -4,6 +4,18 @@ Ask a complex question and a team of AI agents **plans**, **searches the web**, 
 
 Runs fully offline out of the box (deterministic fake LLM + fixture web corpus), and switches to Claude / GPT / Gemini / Ollama and Tavily / SerpAPI with one env var.
 
+## Live demo
+
+| | |
+|---|---|
+| **App** | [nexusagent-sepia.vercel.app](https://nexusagent-sepia.vercel.app) |
+| **API docs** | [nexusagent-api.onrender.com/docs](https://nexusagent-api.onrender.com/docs) |
+| **Health** | [nexusagent-api.onrender.com/health](https://nexusagent-api.onrender.com/health) |
+| **Demo login** | `researcher@nexusagent.dev` / `research123` (also `admin@nexusagent.dev` / `admin12345`) |
+
+> Hosted on free tiers (Vercel + Render + Neon Postgres). The backend sleeps after 15 minutes idle, so the
+> first request can take about a minute — open the health link first. Demo limits: fake LLM and fixture web corpus; agents run inline (no worker), Langfuse tracing off.
+
 ## Features
 
 - **Four cooperating agents on a LangGraph state machine** — Planner (sub-questions) → Human review → Researcher (tool-calling: `web_search` + `fetch_page`) → Critic (claim grounding + coverage gaps, loops back for more research) → Writer (markdown report with inline numbered citations).
