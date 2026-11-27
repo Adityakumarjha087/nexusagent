@@ -111,11 +111,12 @@ async def _postgres_checkpointer(settings: Settings) -> tuple[BaseCheckpointSave
     from psycopg.rows import dict_row
     from psycopg_pool import AsyncConnectionPool
 
-    conninfo = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
     pool: AsyncConnectionPool[Any] = AsyncConnectionPool(
-        conninfo,
+        settings.psycopg_conninfo,
         open=False,
-        max_size=10,
+        min_size=1,
+        max_size=settings.db_pool_size,
+        check=AsyncConnectionPool.check_connection,
         kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
     )
     await pool.open()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from typing import Annotated, Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -13,6 +14,33 @@ SearchProviderName = Literal["fake", "tavily", "serpapi"]
 FetchProviderName = Literal["fake", "http"]
 ExecutorName = Literal["inline", "arq"]
 DEV_JWT_SECRET = "change-me-in-production-please-32b"  # noqa: S105 - dev default only
+
+# libpq-only query parameters that asyncpg rejects as connect() kwargs.
+_LIBPQ_ONLY_PARAMS = {"sslmode", "channel_binding"}
+_SSL_REQUIRED_MODES = {"require", "verify-ca", "verify-full"}
+
+
+def normalize_database_url(url: str) -> tuple[str, bool]:
+    """Coerce hosted Postgres URLs (Neon, Render, Heroku style) to the asyncpg driver.
+
+    Returns ``(url, ssl_required)``: ``postgres://`` / ``postgresql://`` become
+    ``postgresql+asyncpg://`` and libpq-only params (``sslmode``, ``channel_binding``) are
+    stripped because asyncpg rejects them; SSL is then passed explicitly via connect args.
+    """
+    if url.startswith("postgres://"):
+        url = "postgresql+asyncpg://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+asyncpg://" + url[len("postgresql://") :]
+    if not url.startswith("postgresql+asyncpg://"):
+        return url, False
+    parts = urlsplit(url)
+    params = parse_qsl(parts.query, keep_blank_values=True)
+    ssl_required = any(k == "sslmode" and v in _SSL_REQUIRED_MODES for k, v in params)
+    kept = [(k, v) for k, v in params if k not in _LIBPQ_ONLY_PARAMS]
+    if any(k == "ssl" and v in ("true", "require") for k, v in kept):
+        ssl_required = True
+        kept = [(k, v) for k, v in kept if k != "ssl"]
+    return urlunsplit(parts._replace(query=urlencode(kept))), ssl_required
 
 
 class Settings(BaseSettings):
@@ -29,6 +57,9 @@ class Settings(BaseSettings):
 
     # Persistence
     database_url: str = "sqlite+aiosqlite:///./nexusagent.db"
+    database_ssl: bool = False
+    db_pool_size: int = Field(default=10, ge=1)
+    db_max_overflow: int = Field(default=10, ge=0)
     redis_url: str | None = None
 
     # Auth
@@ -104,6 +135,13 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
+    def _normalize_database(self) -> Settings:
+        url, ssl_required = normalize_database_url(self.database_url)
+        self.database_url = url
+        self.database_ssl = self.database_ssl or ssl_required
+        return self
+
+    @model_validator(mode="after")
     def _validate_production(self) -> Settings:
         if self.environment == "production":
             if self.jwt_secret == DEV_JWT_SECRET or len(self.jwt_secret) < 32:
@@ -130,6 +168,19 @@ class Settings(BaseSettings):
             "tracing": "langfuse" if self.langfuse_enabled else "disabled",
             "cors_origins": self.cors_origins,
         }
+
+    @property
+    def db_connect_args(self) -> dict[str, object]:
+        """Driver connect args for SQLAlchemy/asyncpg (SSL for hosted Postgres)."""
+        return {"ssl": "require"} if self.database_ssl and not self.is_sqlite else {}
+
+    @property
+    def psycopg_conninfo(self) -> str:
+        """libpq-style URL for psycopg (LangGraph checkpointer)."""
+        url = self.database_url.replace("postgresql+asyncpg://", "postgresql://")
+        if self.database_ssl:
+            url += ("&" if "?" in url else "?") + "sslmode=require"
+        return url
 
     @property
     def is_sqlite(self) -> bool:

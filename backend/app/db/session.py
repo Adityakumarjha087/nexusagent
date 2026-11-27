@@ -21,7 +21,11 @@ def get_engine() -> AsyncEngine:
         settings = get_settings()
         kwargs: dict[str, object] = {"pool_pre_ping": True}
         if not settings.is_sqlite:
-            kwargs.update(pool_size=10, max_overflow=10)
+            kwargs.update(
+                pool_size=settings.db_pool_size,
+                max_overflow=settings.db_max_overflow,
+                connect_args=settings.db_connect_args,
+            )
         _engine = create_async_engine(settings.database_url, **kwargs)
         _sessionmaker = async_sessionmaker(_engine, class_=AsyncSession, expire_on_commit=False)
     return _engine

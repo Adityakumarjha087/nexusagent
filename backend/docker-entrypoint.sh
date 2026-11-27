@@ -6,7 +6,7 @@ case "$1" in
     if [ "${SEED_DEMO_DATA:-false}" = "true" ]; then
       python -m app.seed
     fi
-    exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'
+    exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --proxy-headers --forwarded-allow-ips='*'
     ;;
   worker)
     exec arq app.worker.WorkerSettings

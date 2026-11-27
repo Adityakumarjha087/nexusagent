@@ -25,7 +25,9 @@ from sqlmodel import SQLModel
 from app.core.config import get_settings
 from app.db import models  # noqa: F401
 
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+_settings = get_settings()
+# configparser treats "%" as interpolation; escape it (URL-encoded passwords).
+config.set_main_option("sqlalchemy.url", _settings.database_url.replace("%", "%%"))
 target_metadata = SQLModel.metadata
 
 
@@ -83,6 +85,7 @@ async def run_async_migrations() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=_settings.db_connect_args,
     )
 
     async with connectable.connect() as connection:
